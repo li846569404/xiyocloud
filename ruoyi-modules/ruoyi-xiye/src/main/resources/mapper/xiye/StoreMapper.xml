@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.dromara.xiye.mapper.StoreMapper">
+
+    <sql id="platformStoreColumns">
+        s.store_id as storeId,
+        s.tenant_id as tenantId,
+        p.merchant_name as merchantName,
+        s.store_name as storeName,
+        s.store_code as storeCode,
+        s.contact_name as contactName,
+        s.contact_phone as contactPhone,
+        s.address as address,
+        s.is_default as isDefault,
+        s.status as status,
+        s.create_time as createTime,
+        s.remark as remark
+    </sql>
+
+    <select id="selectPlatformStorePage" resultType="org.dromara.xiye.domain.vo.PlatformStoreVo">
+        select
+        <include refid="platformStoreColumns"/>
+        from xiyo_store s
+        left join xiyo_tenant_profile p on p.tenant_id = s.tenant_id and p.del_flag = '0'
+        where s.del_flag = '0'
+        <if test="bo != null and bo.merchantName != null and bo.merchantName != ''">
+            and p.merchant_name like concat('%', #{bo.merchantName}, '%')
+        </if>
+        <if test="bo != null and bo.storeName != null and bo.storeName != ''">
+            and s.store_name like concat('%', #{bo.storeName}, '%')
+        </if>
+        <if test="bo != null and bo.contactPhone != null and bo.contactPhone != ''">
+            and s.contact_phone like concat('%', #{bo.contactPhone}, '%')
+        </if>
+        <if test="bo != null and bo.status != null and bo.status != ''">
+            and s.status = #{bo.status}
+        </if>
+        order by s.create_time desc
+    </select>
+
+    <select id="selectPlatformStoreDetail" resultType="org.dromara.xiye.domain.vo.PlatformStoreVo">
+        select
+        <include refid="platformStoreColumns"/>
+        from xiyo_store s
+        left join xiyo_tenant_profile p on p.tenant_id = s.tenant_id and p.del_flag = '0'
+        where s.del_flag = '0' and s.store_id = #{storeId}
+        limit 1
+    </select>
+</mapper>

@@ -421,6 +421,13 @@
                 <version>${revision}</version>
             </dependency>
 
+            <!-- 西野序业务模块 -->
+            <dependency>
+                <groupId>org.dromara</groupId>
+                <artifactId>ruoyi-xiye</artifactId>
+                <version>${revision}</version>
+            </dependency>
+
             <!-- 代码生成模块 -->
             <dependency>
                 <groupId>org.dromara</groupId>

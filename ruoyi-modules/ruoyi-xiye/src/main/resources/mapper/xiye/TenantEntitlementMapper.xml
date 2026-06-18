@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+    PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+    "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.dromara.xiye.mapper.TenantEntitlementMapper">
+
+    <sql id="platformEntitlementColumns">
+        e.tenant_id as tenantId,
+        p.merchant_name as merchantName,
+        e.package_code as packageCode,
+        e.package_name as packageName,
+        e.create_time as startTime,
+        e.expire_time as expireTime,
+        coalesce(e.store_limit, 0) as storeLimit,
+        coalesce(sc.used_store_count, 0) as usedStoreCount,
+        coalesce(e.staff_limit, 0) as staffLimit,
+        coalesce(uc.used_staff_count, 0) as usedStaffCount,
+        coalesce(e.goods_limit, -1) as goodsLimit,
+        coalesce(e.ai_quota_total, 0) as aiTotalQuota,
+        coalesce(e.ai_quota_used, 0) as aiUsedQuota,
+        coalesce(e.ai_quota_total, 0) - coalesce(e.ai_quota_used, 0) as aiRemainQuota,
+        coalesce(e.label_print_quota, -1) as labelPrintLimit,
+        concat(
+            '{',
+            '"aiInbound":', if(e.ai_inbound_enabled = 'Y', 'true', 'false'), ',',
+            '"labelPrint":', if(e.label_print_enabled = 'Y', 'true', 'false'), ',',
+            '"cashier":', if(e.cashier_enabled = 'Y', 'true', 'false'), ',',
+            '"stockCheck":', if(e.stock_check_enabled = 'Y', 'true', 'false'), ',',
+            '"multiStore":', if(e.multi_store_enabled = 'Y', 'true', 'false'), ',',
+            '"staffPermission":', if(e.staff_permission_enabled = 'Y', 'true', 'false'), ',',
+            '"advancedReport":', if(e.advanced_report_enabled = 'Y', 'true', 'false'), ',',
+            '"dataExport":', if(e.data_export_enabled = 'Y', 'true', 'false'), ',',
+            '"printHelper":', if(e.print_helper_enabled = 'Y', 'true', 'false'),
+            '}'
+        ) as featureConfig,
+        e.status as status,
+        e.remark as remark
+    </sql>
+
+    <sql id="platformEntitlementFrom">
+        from xiyo_tenant_entitlement e
+        left join xiyo_tenant_profile p on p.tenant_id = e.tenant_id and p.del_flag = '0'
+        left join (
+            select tenant_id, count(1) as used_store_count
+            from xiyo_store
+            where del_flag = '0'
+            group by tenant_id
+        ) sc on sc.tenant_id = e.tenant_id
+        left join (
+            select ut.tenant_id, count(distinct ut.user_id) as used_staff_count
+            from xiyo_user_tenant ut
+            inner join sys_user u on u.user_id = ut.user_id and u.del_flag = '0'
+            where ut.del_flag = '0'
+            group by ut.tenant_id
+        ) uc on uc.tenant_id = e.tenant_id
+    </sql>
+
+    <select id="selectPlatformEntitlementPage" resultType="org.dromara.xiye.domain.vo.PlatformEntitlementVo">
+        select
+        <include refid="platformEntitlementColumns"/>
+        <include refid="platformEntitlementFrom"/>
+        where e.del_flag = '0'
+        <if test="bo != null and bo.merchantName != null and bo.merchantName != ''">
+            and p.merchant_name like concat('%', #{bo.merchantName}, '%')
+        </if>
+        <if test="bo != null and bo.packageCode != null and bo.packageCode != ''">
+            and e.package_code = #{bo.packageCode}
+        </if>
+        <if test="bo != null and bo.status != null and bo.status != ''">
+            and e.status = #{bo.status}
+        </if>
+        <if test="bo != null and bo.expireStatus == 'expired'">
+            and e.expire_time &lt; now()
+        </if>
+        <if test="bo != null and bo.expireStatus == 'expiring'">
+            and e.expire_time &gt;= now() and e.expire_time &lt;= date_add(now(), interval 30 day)
+        </if>
+        <if test="bo != null and bo.expireStatus == 'valid'">
+            and e.expire_time &gt; date_add(now(), interval 30 day)
+        </if>
+        order by e.create_time desc
+    </select>
+
+    <select id="selectPlatformEntitlementDetail" resultType="org.dromara.xiye.domain.vo.PlatformEntitlementVo">
+        select
+        <include refid="platformEntitlementColumns"/>
+        <include refid="platformEntitlementFrom"/>
+        where e.del_flag = '0' and e.tenant_id = #{tenantId}
+        limit 1
+    </select>
+
+    <select id="selectPlatformAiQuotaPage" resultType="org.dromara.xiye.domain.vo.PlatformAiQuotaVo">
+        select
+            e.tenant_id as tenantId,
+            p.merchant_name as merchantName,
+            e.package_code as packageCode,
+            e.package_name as packageName,
+            coalesce(e.ai_quota_total, 0) as aiTotalQuota,
+            coalesce(e.ai_quota_used, 0) as aiUsedQuota,
+            coalesce(e.ai_quota_total, 0) - coalesce(e.ai_quota_used, 0) as aiRemainQuota,
+            coalesce(today.today_used_quota, 0) as todayUsedQuota,
+            coalesce(monthly.month_used_quota, 0) as monthUsedQuota,
+            e.status as status,
+            e.expire_time as expireTime
+        from xiyo_tenant_entitlement e
+        left join xiyo_tenant_profile p on p.tenant_id = e.tenant_id and p.del_flag = '0'
+        left join (
+            select tenant_id, abs(sum(change_amount)) as today_used_quota
+            from xiyo_ai_quota_record
+            where del_flag = '0' and change_type = 'consume' and date(create_time) = curdate()
+            group by tenant_id
+        ) today on today.tenant_id = e.tenant_id
+        left join (
+            select tenant_id, abs(sum(change_amount)) as month_used_quota
+            from xiyo_ai_quota_record
+            where del_flag = '0' and change_type = 'consume' and date_format(create_time, '%Y-%m') = date_format(now(), '%Y-%m')
+            group by tenant_id
+        ) monthly on monthly.tenant_id = e.tenant_id
+        where e.del_flag = '0'
+        <if test="bo != null and bo.merchantName != null and bo.merchantName != ''">
+            and p.merchant_name like concat('%', #{bo.merchantName}, '%')
+        </if>
+        <if test="bo != null and bo.packageCode != null and bo.packageCode != ''">
+            and e.package_code = #{bo.packageCode}
+        </if>
+        <if test="bo != null and bo.status != null and bo.status != ''">
+            and e.status = #{bo.status}
+        </if>
+        <if test="bo != null and bo.quotaLevel == 'low'">
+            and coalesce(e.ai_quota_total, 0) - coalesce(e.ai_quota_used, 0) &lt; 100
+        </if>
+        <if test="bo != null and bo.quotaLevel == 'empty'">
+            and coalesce(e.ai_quota_total, 0) - coalesce(e.ai_quota_used, 0) &lt;= 0
+        </if>
+        <if test="bo != null and bo.quotaLevel == 'high'">
+            and coalesce(e.ai_quota_total, 0) - coalesce(e.ai_quota_used, 0) &gt;= 1000
+        </if>
+        order by aiRemainQuota asc, e.create_time desc
+    </select>
+
+    <select id="selectPlatformAiQuotaDetail" resultType="org.dromara.xiye.domain.vo.PlatformAiQuotaVo">
+        select *
+        from (
+            select
+                e.tenant_id as tenantId,
+                p.merchant_name as merchantName,
+                e.package_code as packageCode,
+                e.package_name as packageName,
+                coalesce(e.ai_quota_total, 0) as aiTotalQuota,
+                coalesce(e.ai_quota_used, 0) as aiUsedQuota,
+                coalesce(e.ai_quota_total, 0) - coalesce(e.ai_quota_used, 0) as aiRemainQuota,
+                0 as todayUsedQuota,
+                0 as monthUsedQuota,
+                e.status as status,
+                e.expire_time as expireTime
+            from xiyo_tenant_entitlement e
+            left join xiyo_tenant_profile p on p.tenant_id = e.tenant_id and p.del_flag = '0'
+            where e.del_flag = '0' and e.tenant_id = #{tenantId}
+        ) t
+        limit 1
+    </select>
+</mapper>

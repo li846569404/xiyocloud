@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.dromara.xiye.mapper.TenantProfileMapper">
+
+    <sql id="platformMerchantSelect">
+        select
+            p.profile_id as id,
+            p.tenant_id as tenantId,
+            p.merchant_name as merchantName,
+            p.contact_name as contactName,
+            p.contact_phone as contactPhone,
+            p.owner_user_id as ownerUserId,
+            u.user_name as ownerUsername,
+            p.default_store_id as defaultStoreId,
+            s.store_name as defaultStoreName,
+            coalesce(e.package_code, p.package_code) as packageCode,
+            coalesce(e.package_name, p.package_name) as packageName,
+            coalesce(e.expire_time, p.expire_time) as expireTime,
+            coalesce(e.store_limit, 0) as storeLimit,
+            coalesce(store_stat.used_store_count, 0) as usedStoreCount,
+            coalesce(e.staff_limit, 0) as staffLimit,
+            coalesce(staff_stat.used_staff_count, 0) as usedStaffCount,
+            coalesce(e.ai_quota_total, 0) as aiQuota,
+            coalesce(e.ai_quota_used, 0) as aiUsedQuota,
+            coalesce(e.ai_quota_total, 0) - coalesce(e.ai_quota_used, 0) as aiRemainQuota,
+            p.status as status,
+            p.create_time as createTime,
+            p.remark as remark
+        from xiyo_tenant_profile p
+        left join xiyo_tenant_entitlement e
+            on e.tenant_id = p.tenant_id
+            and e.del_flag = '0'
+        left join sys_user u
+            on u.user_id = p.owner_user_id
+            and u.del_flag = '0'
+        left join xiyo_store s
+            on s.store_id = p.default_store_id
+            and s.del_flag = '0'
+        left join (
+            select tenant_id, count(1) as used_store_count
+            from xiyo_store
+            where del_flag = '0'
+            group by tenant_id
+        ) store_stat
+            on store_stat.tenant_id = p.tenant_id
+        left join (
+            select ut.tenant_id, count(distinct ut.user_id) as used_staff_count
+            from xiyo_user_tenant ut
+            inner join sys_user su
+                on su.user_id = ut.user_id
+                and su.del_flag = '0'
+            where ut.del_flag = '0'
+            group by ut.tenant_id
+        ) staff_stat
+            on staff_stat.tenant_id = p.tenant_id
+    </sql>
+
+    <sql id="platformMerchantWhere">
+        where p.del_flag = '0'
+        <if test="bo != null">
+            <if test="bo.merchantName != null and bo.merchantName != ''">
+                and p.merchant_name like concat('%', #{bo.merchantName}, '%')
+            </if>
+            <if test="bo.contactName != null and bo.contactName != ''">
+                and p.contact_name like concat('%', #{bo.contactName}, '%')
+            </if>
+            <if test="bo.contactPhone != null and bo.contactPhone != ''">
+                and p.contact_phone like concat('%', #{bo.contactPhone}, '%')
+            </if>
+            <if test="bo.ownerUsername != null and bo.ownerUsername != ''">
+                and u.user_name like concat('%', #{bo.ownerUsername}, '%')
+            </if>
+            <if test="bo.packageCode != null and bo.packageCode != ''">
+                and coalesce(e.package_code, p.package_code) = #{bo.packageCode}
+            </if>
+            <if test="bo.status != null and bo.status != ''">
+                and p.status = #{bo.status}
+            </if>
+            <if test="bo.beginTime != null">
+                and p.create_time &gt;= #{bo.beginTime}
+            </if>
+            <if test="bo.endTime != null">
+                and p.create_time &lt;= #{bo.endTime}
+            </if>
+            <if test="bo.expireStatus != null and bo.expireStatus == 'expired'">
+                and coalesce(e.expire_time, p.expire_time) &lt; now()
+            </if>
+            <if test="bo.expireStatus != null and bo.expireStatus == 'expiring'">
+                and coalesce(e.expire_time, p.expire_time) &gt;= now()
+                and coalesce(e.expire_time, p.expire_time) &lt;= date_add(now(), interval 30 day)
+            </if>
+            <if test="bo.expireStatus != null and bo.expireStatus == 'valid'">
+                and coalesce(e.expire_time, p.expire_time) &gt; date_add(now(), interval 30 day)
+            </if>
+        </if>
+    </sql>
+
+    <select id="selectPlatformMerchantPage" resultType="org.dromara.xiye.domain.vo.PlatformMerchantListVo">
+        <include refid="platformMerchantSelect"/>
+        <include refid="platformMerchantWhere"/>
+        order by p.create_time desc, p.profile_id desc
+    </select>
+
+    <select id="selectPlatformMerchantDetail" resultType="org.dromara.xiye.domain.vo.PlatformMerchantDetailVo">
+        <include refid="platformMerchantSelect"/>
+        where p.del_flag = '0'
+          and p.profile_id = #{profileId}
+    </select>
+
+</mapper>

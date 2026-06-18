@@ -123,6 +123,9 @@ public class SysMenuServiceImpl implements ISysMenuService {
         } else {
             menus = menuMapper.selectMenuTreeByUserId(userId);
         }
+        if (CollUtil.isEmpty(menus)) {
+            return Collections.emptyList();
+        }
 
         return TreeBuildUtils.build(menus, Constants.TOP_PARENT_ID, SysMenu::getParentId, (menu, nodeTreeMaps) -> {
             // 将当前节点的菜单ID用作父节点ID
@@ -158,6 +161,9 @@ public class SysMenuServiceImpl implements ISysMenuService {
     @Override
     public List<RouterVo> buildMenus(List<SysMenu> menus) {
         List<RouterVo> routers = new LinkedList<>();
+        if (CollUtil.isEmpty(menus)) {
+            return routers;
+        }
         for (SysMenu menu : menus) {
             String name = menu.getRouteName() + menu.getMenuId();
             RouterVo router = new RouterVo();

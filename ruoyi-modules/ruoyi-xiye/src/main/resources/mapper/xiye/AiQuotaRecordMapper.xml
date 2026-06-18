@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+    PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+    "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.dromara.xiye.mapper.AiQuotaRecordMapper">
+
+    <select id="selectPlatformRecordPage" resultType="org.dromara.xiye.domain.vo.AiQuotaRecordVo">
+        select
+            r.record_id as recordId,
+            r.tenant_id as tenantId,
+            p.merchant_name as merchantName,
+            r.change_type as changeType,
+            r.biz_type as bizType,
+            r.biz_id as bizId,
+            r.change_amount as changeAmount,
+            r.before_amount as beforeAmount,
+            r.after_amount as afterAmount,
+            r.operator_id as operatorId,
+            r.operator_name as operatorName,
+            r.remark as remark,
+            r.create_time as createTime
+        from xiyo_ai_quota_record r
+        left join xiyo_tenant_profile p on p.tenant_id = r.tenant_id and p.del_flag = '0'
+        where r.del_flag = '0'
+        <if test="bo != null and bo.tenantId != null and bo.tenantId != ''">
+            and r.tenant_id = #{bo.tenantId}
+        </if>
+        <if test="bo != null and bo.merchantName != null and bo.merchantName != ''">
+            and p.merchant_name like concat('%', #{bo.merchantName}, '%')
+        </if>
+        <if test="bo != null and bo.changeType != null and bo.changeType != ''">
+            and r.change_type = #{bo.changeType}
+        </if>
+        order by r.create_time desc
+    </select>
+</mapper>
